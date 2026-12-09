@@ -1404,10 +1404,16 @@ func (g *Impl) fieldBaseSchema(
 		extras.Format = coalesce(extras.Format, protoTypeInt32)
 
 		return integerProperty(extras), nil
-	case protoTypeInt64, protoTypeUint64, "sint64", "fixed64", "sfixed64":
+	// protojson renders 64 bit integers as strings (a json number loses precision above 2^53), so the
+	// schema says string and the format keeps the integer kind
+	case protoTypeInt64, "sint64", "sfixed64":
 		extras.Format = coalesce(extras.Format, protoTypeInt64)
 
-		return integerProperty(extras), nil
+		return stringProperty(extras), nil
+	case protoTypeUint64, "fixed64":
+		extras.Format = coalesce(extras.Format, protoTypeUint64)
+
+		return stringProperty(extras), nil
 	}
 
 	if enum, ok := g.resolveEnum(current, field.Type(), index); ok {
