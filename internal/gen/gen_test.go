@@ -760,3 +760,54 @@ func assertFileNotContains(t *testing.T, root string, name string, needle string
 		t.Fatalf("%s contains %q\n%s", name, needle, content)
 	}
 }
+
+func TestModelSchemaRenders64BitIntegersAsStrings(t *testing.T) {
+	t.Parallel()
+
+	generator, err := New(&config.Config{})
+	if err != nil {
+		t.Fatalf("new generator: %v", err)
+	}
+
+	model := proto_parser.NewModel(0, "protocol", nil, "Sizes", []proto_parser.Field{
+		proto_parser.NewField("count", "int32"),
+		proto_parser.NewField("total", "uint32"),
+		proto_parser.NewField("offset", "int64"),
+		proto_parser.NewField("delta", "sint64"),
+		proto_parser.NewField("size", "uint64"),
+		proto_parser.NewField("hash", "fixed64"),
+	})
+
+	index := generator.buildProtoIndex(proto_parser.NewResult(
+		map[string]proto_parser.Model{"Sizes": model},
+		map[string]proto_parser.Enum{},
+	))
+
+	ref, err := generator.modelSchema(model, index, stubAddSchema, func(string, *openapi3.SchemaRef) {})
+	if err != nil {
+		t.Fatalf("modelSchema: %v", err)
+	}
+
+	want := map[string]struct {
+		typ    string
+		format string
+	}{
+		"count":  {openapi3.TypeInteger, "int32"},
+		"total":  {openapi3.TypeInteger, "int32"},
+		"offset": {openapi3.TypeString, "int64"},
+		"delta":  {openapi3.TypeString, "int64"},
+		"size":   {openapi3.TypeString, "uint64"},
+		"hash":   {openapi3.TypeString, "uint64"},
+	}
+
+	for name, expected := range want {
+		property := ref.Value.Properties[name]
+		if property == nil {
+			t.Fatalf("property %s is missing", name)
+		}
+
+		if property.Value.Type == nil || !property.Value.Type.Is(expected.typ) || property.Value.Format != expected.format {
+			t.Fatalf("property %s = %v/%q, want %s/%q", name, property.Value.Type, property.Value.Format, expected.typ, expected.format)
+		}
+	}
+}
